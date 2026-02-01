@@ -1,0 +1,144 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+////////////////////////////////////////////////////////////
+// LEDGER (single source of truth for all money movement)
+////////////////////////////////////////////////////////////
+
+model LedgerEntry {
+  id String @id @default(uuid())
+
+  entryDate DateTime @default(now())
+
+  amount Decimal @db.Decimal(14, 2)
+
+  entryType LedgerEntryType
+
+  description String
+  source      String
+  reference   String?
+
+  memberId String?
+  member   Member? @relation(fields: [memberId], references: [id])
+
+  savingsGroupId String?
+  savingsGroup   SavingsGroup? @relation(fields: [savingsGroupId], references: [id])
+
+  bankAccountId String?
+
+  recordedBy String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([source, reference])
+}
+
+enum LedgerEntryType {
+  CREDIT
+  DEBIT
+}
+
+////////////////////////////////////////////////////////////
+// SAVINGS GROUP
+////////////////////////////////////////////////////////////
+
+model SavingsGroup {
+  id String @id @default(uuid())
+
+  name        String
+  description String?
+  location    String?
+  isActive    Boolean @default(true)
+
+  members           Member[]
+  ledgerEntries     LedgerEntry[]
+  withdrawalRequests WithdrawalRequest[]
+
+  hniId String?
+  hni   HNI? @relation(fields: [hniId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+////////////////////////////////////////////////////////////
+// MEMBER
+////////////////////////////////////////////////////////////
+
+model Member {
+  id String @id @default(uuid())
+
+  firstName    String
+  lastName     String
+  memberNumber String
+  isActive     Boolean @default(true)
+
+  savingsGroupId String
+  savingsGroup   SavingsGroup @relation(fields: [savingsGroupId], references: [id])
+
+  ledgerEntries      LedgerEntry[]
+  withdrawalRequests WithdrawalRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([memberNumber, savingsGroupId])
+}
+
+////////////////////////////////////////////////////////////
+// HNI (AGGREGATION LAYER)
+////////////////////////////////////////////////////////////
+
+model HNI {
+  id String @id @default(uuid())
+
+  name        String
+  description String?
+
+  savingsGroups SavingsGroup[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+////////////////////////////////////////////////////////////
+// WITHDRAWALS
+////////////////////////////////////////////////////////////
+
+model WithdrawalRequest {
+  id String @id @default(uuid())
+
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id])
+
+  savingsGroupId String
+  savingsGroup   SavingsGroup @relation(fields: [savingsGroupId], references: [id])
+
+  amount Decimal @db.Decimal(14, 2)
+  reason String?
+
+  status WithdrawalStatus @default(REQUESTED)
+
+  requestedAt DateTime  @default(now())
+  approvedAt  DateTime?
+  paidAt      DateTime?
+
+  approvedBy String?
+  paidBy     String?
+}
+
+enum WithdrawalStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+}
